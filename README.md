@@ -43,6 +43,8 @@ Most books should restore to the expected place. Some unusual EPUB files may res
 
 ## Compatibility
 
+Version `1.1.3` fixes the standalone **Browse books** menu (used with default KOReader or UI plugins such as ZenOS): selecting a category no longer dismisses the menu via `Menu`'s `close_callback`, and long author names no longer crash KOReader's `TextWidget` (`width must be strictly positive`) by moving author text out of `Menu`'s right-hand `mandatory` slot into the book row title.
+
 Version `1.1.2` was validated against Storyteller `web-v3.0.0-beta.46`, KOReader KindleHF `v2026.07.2`, and the SimpleUI fork `v2.7.1-storyteller.3`. Storyteller v3 beta still uses the `/api/v2` endpoints used by this plugin.
 
 Version `1.1.2` fixes false “older Storyteller file version” warnings after server library scans. When the same asset's timestamp changes, the plugin requests one byte of the server file to check its full-file SHA-256 header and size. Identical files keep their reading progress and receive the verified metadata timestamp; changed files still require a new download. This applies when opening from the library, syncing in the reader, and syncing on close. Failed verification remains retryable and does not certify a file as current.

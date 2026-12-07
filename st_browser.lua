@@ -69,10 +69,18 @@ function Browser:open()
                 { text = "Loading...", dim = true, select_enabled = false },
             },
         }
-        menu.close_callback = function()
-            self.menu = nil
-            require("st_async"):cancel(self)
-            UIManager:close(menu)
+        -- Do not set close_callback: KOReader's Menu:onMenuSelect invokes
+        -- close_callback after every leaf item selection, which would dismiss
+        -- the browser whenever a shelf, collection, series, or Back is tapped.
+        local on_close_widget = menu.onCloseWidget
+        menu.onCloseWidget = function(widget, ...)
+            if self.menu == widget then
+                self.menu = nil
+                require("st_async"):cancel(self)
+            end
+            if on_close_widget then
+                return on_close_widget(widget, ...)
+            end
         end
         self.menu = menu
         UIManager:show(menu)
@@ -161,9 +169,13 @@ function Browser:showRoot()
 end
 
 function Browser:bookItem(book)
+    local title = Models.bookTitle(book)
+    local author = Models.authorText(book)
+    -- Keep author out of Menu's right-hand `mandatory` slot: KOReader subtracts
+    -- mandatory width from the title's max_width without clamping, and crashes
+    -- in TextWidget makeLine when a long author string leaves width <= 0.
     return {
-        text = Models.bookTitle(book),
-        mandatory = Models.authorText(book),
+        text = author and (title .. " - " .. author) or title,
         callback = function()
             self.plugin.downloader:selectAndOpen(book)
         end,
@@ -258,7 +270,9 @@ function Browser:showCollections()
             })
         end
     end
-    self.menu:switchItemTable("Collections", items)
+    if self.menu then
+        self.menu:switchItemTable("Collections", items)
+    end
 end
 
 function Browser:showSeries()
@@ -286,7 +300,9 @@ function Browser:showSeries()
             })
         end
     end
-    self.menu:switchItemTable("Series", items)
+    if self.menu then
+        self.menu:switchItemTable("Series", items)
+    end
 end
 
 function Browser:seriesPosition(book, uuid)

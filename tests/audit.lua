@@ -405,7 +405,23 @@ end)
 test('standalone Storyteller browser shares current library and shelf contracts',function()
     handler=libraryHandler;plugin.downloader=dl
     local browser=require('st_browser'):new(plugin);browser:open();drain();eq(#browser.books,2)
-    for _,item in ipairs(browser:rootItems()) do item.callback() end
+    -- Match KOReader's Menu:onMenuSelect: leaf selections invoke close_callback if present.
+    local function selectItem(menu, item)
+        if item.select_enabled == false then return end
+        if item.callback then item.callback() end
+        if menu.close_callback then menu.close_callback() end
+    end
+    local menu=browser.menu;assert(menu);eq(menu.close_callback,nil)
+    for _,item in ipairs(browser:rootItems()) do
+        selectItem(menu, item)
+        eq(browser.menu, menu)
+    end
+    local long_book={uuid='long-author',title='Book Title',authors={{name=string.rep('Long Author Name ', 15)}}}
+    local book_item=browser:bookItem(long_book)
+    eq(book_item.mandatory, nil)
+    assert(book_item.text:find('Book Title', 1, true) and book_item.text:find('Long Author Name', 1, true))
+    menu:onCloseWidget()
+    eq(browser.menu, nil)
 end)
 test('logs redact token, device code, headers and nested credentials',function()
     local logger=require('st_log');logger:setConfig(config)

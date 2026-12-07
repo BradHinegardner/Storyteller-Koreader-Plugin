@@ -1,5 +1,6 @@
 .codex
 spec*.md
+dist/
 
 # KOReader/local runtime artifacts
 storyteller.log
