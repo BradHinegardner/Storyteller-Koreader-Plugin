@@ -168,6 +168,24 @@ local function basename(path)
     return tostring(path or ""):match("([^/]+)$")
 end
 
+function Downloader:chooseDefaultFolder(on_chosen)
+    require("ui/downloadmgr"):new{
+        title = _("Choose download directory"),
+        onConfirm = function(path)
+            if type(path) ~= "string" or path == "" then
+                UIManager:show(InfoMessage:new{ text = "Download failed." })
+                return
+            end
+            self.plugin.config:set("download_dir", path)
+            if on_chosen then
+                UIManager:nextTick(function()
+                    on_chosen(path)
+                end)
+            end
+        end,
+    }:chooseDir(self:defaultDir())
+end
+
 function Downloader:chooseFolder(book, format, replace_path, forced_path)
     require("ui/downloadmgr"):new{
         title = _("Choose download directory"),
@@ -193,6 +211,47 @@ end
 
 function Downloader:showNoFormat()
     UIManager:show(InfoMessage:new{ text = "This book has no downloadable EPUB format." })
+end
+
+function Downloader:downloadForBook(book, requested_format, opts)
+    opts = opts or {}
+    local preferred = self.plugin.config:get("preferred_format", "ebook")
+    local format = Models.selectFormat(book, preferred, requested_format)
+    if not format then
+        self:showNoFormat()
+        return
+    end
+    local dir = self:defaultDir()
+    if type(dir) ~= "string" or dir == "" then
+        UIManager:show(InfoMessage:new{ text = "Download failed." })
+        return
+    end
+    local path, state = self:findExisting(book, format, dir)
+    if state == "fresh" then
+        if opts.auto_open then
+            ReaderUI:showReader(path)
+        else
+            UIManager:show(InfoMessage:new{ text = "Already downloaded:\n" .. path })
+        end
+        return
+    elseif state == "stale" then
+        self:download(book, format, path, true, opts)
+        return
+    elseif state == "collision" then
+        self:promptCollision(book, format, path)
+        return
+    end
+    local final_path = self:pathFor(book, format, nil, dir)
+    self:download(book, format, final_path, false, opts)
+end
+
+function Downloader:quickOpenOrDownload(book, requested_format, opts)
+    local merged = {}
+    if type(opts) == "table" then
+        for k, v in pairs(opts) do merged[k] = v end
+    end
+    merged.auto_open = true
+    self:downloadForBook(book, requested_format, merged)
 end
 
 function Downloader:selectAndOpen(book, requested_format)
@@ -324,6 +383,13 @@ function Downloader:confirm(book, format, replace_path, forced_path)
                 end,
             }},
             {{
+                text = _("Download & Open"),
+                callback = function()
+                    UIManager:close(dialog)
+                    self:download(book, format, final_path, replace_path ~= nil, { auto_open = true })
+                end,
+            }},
+            {{
                 text = _("Download"),
                 callback = function()
                     UIManager:close(dialog)
@@ -335,7 +401,7 @@ function Downloader:confirm(book, format, replace_path, forced_path)
     UIManager:show(dialog)
 end
 
-function Downloader:download(book, format, final_path, replacing)
+function Downloader:download(book, format, final_path, replacing, opts)
     if type(book) ~= "table" or type(book.uuid) ~= "string" or book.uuid == "" then
         UIManager:show(InfoMessage:new{ text = "Download failed." })
         return
@@ -417,7 +483,14 @@ function Downloader:download(book, format, final_path, replacing)
             return
         end
         close_dialog()
-        self:downloaded(final_path)
+        if opts and opts.on_complete then
+            pcall(opts.on_complete, final_path)
+        end
+        if opts and opts.auto_open then
+            ReaderUI:showReader(final_path)
+        else
+            self:downloaded(final_path)
+        end
     end, {owner=self,key="download"})
 end
 

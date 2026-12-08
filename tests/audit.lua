@@ -62,7 +62,7 @@ package.loaded['infra/sui_core']={getContentHeight=function() return 1000 end,ge
 package.loaded['dispatcher']={registerAction=function() end}
 package.loaded['apps/reader/readerui']={showReader=function() end}
 package.loaded['ui/event']={new=function(_,...) return {...} end}
-for _,name in ipairs({'buttondialog','infomessage','menu','inputdialog','confirmbox','container/widgetcontainer'}) do
+for _,name in ipairs({'buttondialog','infomessage','menu','inputdialog','confirmbox','textviewer','container/widgetcontainer'}) do
     package.loaded['ui/widget/'..name]=Widget
 end
 local log={info=function() end,warn=function() end,error=function() end}
@@ -416,10 +416,14 @@ test('standalone Storyteller browser shares current library and shelf contracts'
         selectItem(menu, item)
         eq(browser.menu, menu)
     end
-    local long_book={uuid='long-author',title='Book Title',authors={{name=string.rep('Long Author Name ', 15)}}}
-    local book_item=browser:bookItem(long_book)
-    eq(book_item.mandatory, nil)
+    local long_book={uuid='long-author',title='Book Title',authors={{name=string.rep('Long Author Name ', 15)}},ebook={uuid='e1',filepath='/e1.epub'}}
+    local book_item=browser:bookItem(long_book, {local_state='fresh'})
+    assert(book_item.mandatory == nil or #book_item.mandatory <= 16)
     assert(book_item.text:find('Book Title', 1, true) and book_item.text:find('Long Author Name', 1, true))
+    browser:showSearchResults('book')
+    assert(#browser.nav_stack > 0)
+    browser:goBack()
+    browser:showBookDetails(long_book)
     menu:onCloseWidget()
     eq(browser.menu, nil)
 end)

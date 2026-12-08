@@ -137,4 +137,37 @@ function Api:downloadFile(book_uuid, format, filepath)
     }
 end
 
+function Api:downloadCover(book_uuid, filepath)
+    return self.http:downloadCover{
+        path = bookPath(book_uuid, "/cover?h=600&w=400"),
+        filepath = filepath,
+    }
+end
+
+function Api:downloadCoversBatch(items)
+    if type(items) ~= "table" or #items == 0 then
+        return { ok = true, fetched = 0 }
+    end
+    local Async = require("st_async")
+    local function runBatch()
+        local fetched = 0
+        for _, item in ipairs(items) do
+            if type(item) == "table" and item.uuid and item.path then
+                local res = self.http:downloadCover{
+                    path = bookPath(item.uuid, "/cover?h=600&w=400"),
+                    filepath = item.path,
+                }
+                if res and res.ok then
+                    fetched = fetched + 1
+                end
+            end
+        end
+        return { ok = true, fetched = fetched }
+    end
+    if Async:current() then
+        return Async:await(runBatch, math.max(30, #items * 15))
+    end
+    return runBatch()
+end
+
 return Api

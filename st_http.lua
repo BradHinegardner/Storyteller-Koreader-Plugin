@@ -434,4 +434,164 @@ function Http:download(args)
     }
 end
 
+local function isImageHeader(bytes)
+    if type(bytes) ~= "string" or #bytes < 4 then
+        return false
+    end
+    -- JPEG (FF D8 FF), PNG (89 50 4E 47), GIF (GIF8), WebP (RIFF....WEBP)
+    if bytes:sub(1, 3) == "\255\216\255" then
+        return true
+    end
+    if bytes:sub(1, 4) == "\137PNG" then
+        return true
+    end
+    if bytes:sub(1, 4) == "GIF8" then
+        return true
+    end
+    if #bytes >= 12 and bytes:sub(1, 4) == "RIFF" and bytes:sub(9, 12) == "WEBP" then
+        return true
+    end
+    return false
+end
+
+local function sameOrigin(url_a, url_b)
+    local a = tostring(url_a or ""):match("^(https?://[^/]+)")
+    local b = tostring(url_b or ""):match("^(https?://[^/]+)")
+    return a ~= nil and b ~= nil and string.lower(a) == string.lower(b)
+end
+
+local function resolveRedirectUrl(base_url, current_url, location)
+    if type(location) ~= "string" or location == "" then
+        return nil
+    end
+    if location:match("^https?://") then
+        return location
+    end
+    local origin = tostring(current_url or base_url or ""):match("^(https?://[^/]+)")
+    if not origin then
+        return nil
+    end
+    if location:sub(1, 1) == "/" then
+        return origin .. location
+    end
+    return origin .. "/" .. location
+end
+
+function Http:downloadCover(args)
+    local Async = require("st_async")
+    if Async:current() then
+        return Async:await(function() return self:downloadCover(args) end, (args.timeout_total or 20) + 10)
+    end
+    local base_url = self:baseUrl()
+    local url = self:makeUrl(args.path)
+    if not url then
+        return { ok = false, kind = "server_url_missing" }
+    end
+    local token = args.token or self.config:get("access_token")
+    if type(token) ~= "string" or token == "" then
+        return { ok = false, kind = "not_authenticated" }
+    end
+    local tmp_path = args.filepath .. ".tmp"
+    local max_bytes = args.max_bytes or (5 * 1024 * 1024)
+    local current_url = url
+    local code, response_headers, status_line, bytes, header_probe, closed
+
+    for _hop = 1, 4 do
+        local file, err = io.open(tmp_path, "wb")
+        if not file then
+            return { ok = false, kind = "io_error", status_line = err }
+        end
+        local function fail(result)
+            pcall(function() file:close() end)
+            os.remove(tmp_path)
+            return result
+        end
+        local headers = {
+            ["Accept"] = "image/*",
+            ["Accept-Encoding"] = "identity",
+        }
+        if sameOrigin(base_url, current_url) then
+            headers["Authorization"] = "Bearer " .. token
+        end
+        bytes = 0
+        header_probe = ""
+        closed = false
+        socketutil:set_timeout(args.timeout_block or 5, args.timeout_total or 15)
+        local function sink(chunk, sink_error)
+            if sink_error then return nil, sink_error end
+            if not chunk then
+                local close_ok, close_error = file:close()
+                closed = true
+                return close_ok and 1 or nil, close_error
+            end
+            bytes = bytes + #chunk
+            if bytes > max_bytes then
+                return nil, "cover_too_large"
+            end
+            if #header_probe < 12 then
+                header_probe = header_probe .. chunk:sub(1, 12 - #header_probe)
+            end
+            local written, write_error = file:write(chunk)
+            if not written then return nil, write_error end
+            return 1
+        end
+        local ok, completed
+        ok, completed, code, response_headers, status_line = pcall(function()
+            return self:transportFor(current_url).request{
+                url = current_url,
+                method = "GET",
+                headers = headers,
+                redirect = false,
+                sink = sink,
+            }
+        end)
+        socketutil:reset_timeout()
+        if not ok then
+            return fail{ ok = false, kind = "network_error", status_line = tostring(completed) }
+        end
+        if isTimeoutCode(code) then
+            return fail{ ok = false, kind = "timeout", status_line = status_line }
+        end
+        if not completed or type(code) ~= "number" then
+            return fail{ ok = false, kind = "network_error", status_line = tostring(code) }
+        end
+        if code == 301 or code == 302 or code == 303 or code == 307 or code == 308 then
+            pcall(function() file:close() end)
+            os.remove(tmp_path)
+            local loc = Models.header(response_headers, "Location")
+            local next_url = resolveRedirectUrl(base_url, current_url, loc)
+            if not next_url then
+                break
+            end
+            current_url = next_url
+        else
+            if code ~= 200 or not closed or bytes == 0 or not isImageHeader(header_probe) then
+                self.log:info("cover_download_failed", {
+                    status = code,
+                    bytes = bytes,
+                    closed = closed,
+                    content_type = contentType(response_headers),
+                    valid_header = isImageHeader(header_probe),
+                })
+                return fail{ ok = false, status = code, kind = "cover_unavailable" }
+            end
+            os.remove(args.filepath)
+            if not os.rename(tmp_path, args.filepath) then
+                return fail{ ok = false, kind = "io_error" }
+            end
+            self.log:info("cover_download_ok", { status = 200, bytes = bytes, content_type = contentType(response_headers) })
+            return { ok = true, status = 200, kind = "success", path = args.filepath, bytes = bytes }
+        end
+    end
+    os.remove(tmp_path)
+    self.log:info("cover_download_failed", {
+        status = code,
+        bytes = bytes or 0,
+        closed = closed or false,
+        content_type = contentType(response_headers),
+        valid_header = false,
+    })
+    return { ok = false, status = code, kind = "cover_unavailable" }
+end
+
 return Http

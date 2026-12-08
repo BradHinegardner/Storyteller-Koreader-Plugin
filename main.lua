@@ -43,6 +43,12 @@ function Storyteller:init()
 end
 
 function Storyteller:onDispatcherRegisterActions()
+    Dispatcher:registerAction("storyteller_browse_books", {
+        category = "none",
+        event = "StorytellerBrowseBooks",
+        title = _("Browse Storyteller books"),
+        general = true,
+    })
     Dispatcher:registerAction("storyteller_push_progress", {
         category = "none",
         event = "StorytellerPushProgress",
@@ -65,11 +71,146 @@ function Storyteller:addToMainMenu(menu_items)
     menu_items.storyteller = {
         text = _("Storyteller"),
         sorting_hint = "tools",
-        sub_item_table = self:getMenuItems(),
-        sub_item_table_func = function()
-            return self:getMenuItems()
+        callback = function()
+            self:openEntry()
+            return true
+        end,
+        hold_callback = function()
+            self:showSettingsMenu()
+            return true
         end,
     }
+end
+
+function Storyteller:open()
+    self:openEntry()
+end
+
+function Storyteller:openEntry()
+    self.config:repairAuthState()
+    if not self.config:isLoggedIn() then
+        self:showSetupMenu()
+        return
+    end
+    self.browser:open()
+end
+
+function Storyteller:showSetupMenu()
+    local server_url = self.config:get("server_url")
+    local title = server_url and ("Storyteller\n" .. server_url) or _("Storyteller Setup")
+    local dialog
+    local function act(fn)
+        return function()
+            UIManager:close(dialog)
+            fn()
+        end
+    end
+    dialog = ButtonDialog:new{
+        title = title,
+        buttons = {
+            {{
+                text = _("Set server URL"),
+                callback = act(function()
+                    self:promptServerUrl(function(saved)
+                        if saved then
+                            self:showSetupMenu()
+                        end
+                    end)
+                end),
+            }},
+            {{
+                text = _("Link device"),
+                callback = act(function()
+                    self.auth:start()
+                end),
+            }},
+            {{
+                text = _("Close"),
+                callback = function()
+                    UIManager:close(dialog)
+                end,
+            }},
+        },
+    }
+    UIManager:show(dialog)
+end
+
+function Storyteller:showSettingsMenu()
+    self.config:repairAuthState()
+    if not self.config:isLoggedIn() then
+        self:showSetupMenu()
+        return
+    end
+    local dialog
+    local function act(fn)
+        return function()
+            UIManager:close(dialog)
+            fn()
+        end
+    end
+    local buttons = {}
+    if self:isDocumentOpen() then
+        table.insert(buttons, {
+            {
+                text = _("Push position"),
+                callback = act(function() self.sync:manualPush() end),
+            },
+            {
+                text = _("Fetch position"),
+                callback = act(function() self.sync:manualFetch() end),
+            },
+        })
+    end
+    local sync_on = self.config:get("sync_enabled") == true
+    table.insert(buttons, {{
+        text = string.format("Auto-sync: %s", sync_on and "On" or "Off"),
+        callback = act(function()
+            local enabled = not self.config:get("sync_enabled")
+            self.config:set("sync_enabled", enabled)
+            if enabled then
+                self.sync:startAuto()
+            else
+                self.sync:stopAuto(false)
+            end
+            self:showSettingsMenu()
+        end),
+    }})
+    table.insert(buttons, {{
+        text = string.format("Preferred format: %s",
+            Models.formatLabel(self.config:get("preferred_format", "ebook"))),
+        callback = act(function() self:showFormatMenu() end),
+    }})
+    table.insert(buttons, {{
+        text = _("Download folder..."),
+        callback = act(function()
+            if self.downloader and self.downloader.chooseDefaultFolder then
+                self.downloader:chooseDefaultFolder(function()
+                    if self.browser and self.browser.menu then
+                        self.browser:refreshCurrentView()
+                    end
+                end)
+            end
+        end),
+    }})
+    table.insert(buttons, {{
+        text = string.format("Log verbosity: %s", self.config:get("log_verbosity", "warn")),
+        callback = act(function() self:showLogVerbosityMenu() end),
+    }})
+    table.insert(buttons, {
+        {
+            text = _("Unlink device"),
+            callback = act(function() self:confirmUnlink() end),
+        },
+        {
+            text = _("Close"),
+            callback = function() UIManager:close(dialog) end,
+        },
+    })
+    dialog = ButtonDialog:new{
+        title = _("Storyteller Settings"),
+        buttons = buttons,
+    }
+    UIManager:show(dialog)
 end
 
 function Storyteller:getMenuItems()
@@ -307,6 +448,10 @@ end
 
 function Storyteller:onPageUpdate(page)
     self.sync:onPageUpdate(page)
+end
+
+function Storyteller:onStorytellerBrowseBooks()
+    self:openEntry()
 end
 
 function Storyteller:onStorytellerPushProgress()

@@ -43,6 +43,8 @@ Most books should restore to the expected place. Some unusual EPUB files may res
 
 ## Compatibility
 
+Version `1.2.0` overhauls the standalone library browser with a full-screen **Cover Grid** (with a List view toggle), disk-cached resized book covers (`/api/v2/books/:id/cover?h=600&w=400` with redirect support), an inverted landing flow (tapping **Storyteller** opens straight into *Currently Reading* or *Recently Added*), a top-left `☰` shelf/search/refresh/settings switcher (including an *Authors* shelf), a full-screen **Book Details** view with per-book **Download & Open** buttons, long-press quick open/download, ZenOS native `open`/`hold` launcher support, and a Dispatcher gesture action (`Browse Storyteller books`).
+
 Version `1.1.3` fixes the standalone **Browse books** menu (used with default KOReader or UI plugins such as ZenOS): selecting a category no longer dismisses the menu via `Menu`'s `close_callback`, and long author names no longer crash KOReader's `TextWidget` (`width must be strictly positive`) by moving author text out of `Menu`'s right-hand `mandatory` slot into the book row title.
 
 Version `1.1.2` was validated against Storyteller `web-v3.0.0-beta.46`, KOReader KindleHF `v2026.07.2`, and the SimpleUI fork `v2.7.1-storyteller.3`. Storyteller v3 beta still uses the `/api/v2` endpoints used by this plugin.
