@@ -1,0 +1,35 @@
+{
+  "schema_version": "1",
+  "repo": {
+    "id": "storyteller-koreader",
+    "name": "Storyteller KOReader Plugin",
+    "url": "https://raw.githubusercontent.com/BradHinegardner/Storyteller-Koreader-Plugin/main"
+  },
+  "packages": [
+    {
+      "id": "storyteller",
+      "name": "Storyteller",
+      "version": "1.2.0",
+      "description": "Browse your Storyteller library with a full-screen Cover Grid, download standard and Read Aloud EPUBs, and sync reading progress between KOReader and Storyteller.",
+      "author": "BradHinegardner",
+      "platforms": [
+        "koreader"
+      ],
+      "dependencies": [],
+      "category": "plugins",
+      "plugin_module": "storyteller",
+      "source": "https://github.com/BradHinegardner/Storyteller-Koreader-Plugin",
+      "source_asset": "storyteller.koplugin.zip",
+      "readme_url": "https://raw.githubusercontent.com/BradHinegardner/Storyteller-Koreader-Plugin/main/README.md",
+      "published_at": "2026-12-07T21:57:00Z",
+      "size": "68543",
+      "assets": [
+        {
+          "asset": "storyteller.koplugin.zip",
+          "url": "https://github.com/BradHinegardner/Storyteller-Koreader-Plugin/releases/download/v1.2.0/storyteller.koplugin.zip",
+          "size": "68543"
+        }
+      ]
+    }
+  ]
+}
